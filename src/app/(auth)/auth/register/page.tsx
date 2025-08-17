@@ -1,6 +1,9 @@
 import RegisterForm from "@/components/forms/auth/register/register-form";
 import { LogInIcon } from "lucide-react";
 import Link from "next/link";
+import Logo from "@/../public/Logo.svg";
+import LogoType from "@/../public/LogoType.svg";
+import Image from "next/image";
 
 const RegisterPage = () => {
     return (
@@ -29,8 +32,24 @@ const RegisterPage = () => {
             </div>
 
             {/* Left PANEL (Form Section) */}
-            <div className="hidden xl:flex xl:flex-col xl:w-1/4 h-full bg-[#151515] text-white p-8 justify-center relative">
-                picture
+            <div className="hidden xl:flex xl:flex-col xl:justify-end xl:items-start xl:w-1/4 h-full text-white p-8 justify-center relative bg-black">
+                <Link href={"/"} className="absolute top-5 left-5">
+                    <Image src={Logo.src} alt="logo" width={50} height={50} />
+                </Link>
+
+                <div className="flex flex-col space-y-4">
+                    <q className="text-2xl font-semibold text-pretty leading-relaxed">
+                        بهترین سیستم مدیریت تسکی بود که تا حالا باهاش کار کردم.
+                    </q>
+                    <div className="flex flex-col space-y-1">
+                        <h5 className="text-base font-semibold ">
+                            احمدرضا شاهی
+                        </h5>
+                        <p className="text-sm text-muted-foreground">
+                            طراح و دیزاینر برنامه نویسان کوچک
+                        </p>
+                    </div>
+                </div>
             </div>
         </div>
     );
