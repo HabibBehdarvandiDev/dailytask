@@ -1,9 +1,8 @@
+import Logo from "@/../public/Logo.svg";
 import RegisterForm from "@/components/forms/auth/register/register-form";
 import { LogInIcon } from "lucide-react";
-import Link from "next/link";
-import Logo from "@/../public/Logo.svg";
-import LogoType from "@/../public/LogoType.svg";
 import Image from "next/image";
+import Link from "next/link";
 
 const RegisterPage = () => {
     return (

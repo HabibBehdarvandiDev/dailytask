@@ -11,19 +11,11 @@ datasource db {
 
 model User {
   id                         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  first_name                 String?            @db.VarChar(100)
-  last_name                  String?            @db.VarChar(100)
   email                      String?            @unique @db.VarChar(255)
   username                   String?            @unique @db.VarChar(255)
-  phone_number               String?            @unique @db.VarChar(14)
-  avatar_url                 String?            @db.VarChar(255)
-  bio                        String?
-  date_of_birth              DateTime?          @db.Date
-  gender                     String?            @db.Uuid
-  national_id                String?            @db.VarChar(20)
-  preferred_language         language?          @default(fa)
   is_verified                Boolean?           @default(false)
   status                     user_status?       @default(pending)
+  gender                     String?            @db.Uuid
   deleted_at                 DateTime?          @db.Timestamptz(6)
   created_at                 DateTime?          @default(now()) @db.Timestamptz(6)
   updated_at                 DateTime?          @default(now()) @db.Timestamptz(6)
@@ -44,6 +36,7 @@ model User {
   userauthprovider           userauthprovider[]
   userbillinginfo            userbillinginfo[]
   userotp                    userotp[]
+  userprofile                userprofile?
   userrole                   userrole[]
   usersettings               usersettings[]
   usersubscription           usersubscription[]
@@ -111,6 +104,7 @@ model cities {
   province_id     String            @db.Uuid
   provinces       provinces         @relation(fields: [province_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   userbillinginfo userbillinginfo[]
+  userprofile     userprofile[]
 }
 
 model comment {
@@ -139,6 +133,7 @@ model countries {
   name            String            @db.VarChar(155)
   provinces       provinces[]
   userbillinginfo userbillinginfo[]
+  userprofile     userprofile[]
 }
 
 model customfield {
@@ -190,9 +185,10 @@ model file {
 }
 
 model gender {
-  id                       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name                     String @unique @db.VarChar(50)
-  User_User_genderTogender User[] @relation("User_genderTogender")
+  id                                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                                   String        @unique @db.VarChar(50)
+  User_User_genderTogender               User[]        @relation("User_genderTogender")
+  userprofile_userprofile_genderTogender userprofile[] @relation("userprofile_genderTogender")
 }
 
 model invoice {
@@ -300,11 +296,12 @@ model project {
 }
 
 model provinces {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name       String    @db.VarChar(155)
-  country_id String    @db.Uuid
-  cities     cities[]
-  countries  countries @relation(fields: [country_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String        @db.VarChar(155)
+  country_id  String        @db.Uuid
+  cities      cities[]
+  countries   countries     @relation(fields: [country_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userprofile userprofile[]
 }
 
 model reminder {
@@ -558,6 +555,7 @@ model usersettings {
   user_id            String    @db.Uuid
   timezone           String?   @default("UTC") @db.VarChar(50)
   notification_email Boolean?  @default(true)
+  preferred_language language? @default(fa)
   notification_sms   Boolean?  @default(false)
   notification_web   Boolean?  @default(true)
   theme              theme?    @default(system)
@@ -580,6 +578,36 @@ model usersubscription {
 
   @@index([status], map: "idx_user_subscription_status")
   @@index([user_id], map: "idx_user_subscription_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model userprofile {
+  id                                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id                           String     @unique @db.Uuid
+  first_name                        String?    @db.VarChar(100)
+  last_name                         String?    @db.VarChar(100)
+  phone_number                      String?    @unique @db.VarChar(14)
+  bio                               String?
+  profile_picture_url               String?    @db.VarChar(255)
+  national_id                       String?    @db.VarChar(20)
+  social_links                      Json?
+  date_of_birth                     DateTime?  @db.Date
+  gender                            String?    @db.Uuid
+  country_id                        String?    @db.Uuid
+  province_id                       String?    @db.Uuid
+  city_id                           String?    @db.Uuid
+  completion_percentage             Int?       @default(0) @db.SmallInt
+  completed_sections                Json?      @default("{}")
+  created_at                        DateTime?  @default(now()) @db.Timestamptz(6)
+  updated_at                        DateTime?  @default(now()) @db.Timestamptz(6)
+  cities                            cities?    @relation(fields: [city_id], references: [id], onUpdate: NoAction)
+  countries                         countries? @relation(fields: [country_id], references: [id], onUpdate: NoAction)
+  gender_userprofile_genderTogender gender?    @relation("userprofile_genderTogender", fields: [gender], references: [id], onUpdate: NoAction)
+  provinces                         provinces? @relation(fields: [province_id], references: [id], onUpdate: NoAction)
+  User                              User       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([completion_percentage], map: "idx_userprofile_completion")
+  @@index([user_id], map: "idx_userprofile_user_id")
 }
 
 enum auth_provider {

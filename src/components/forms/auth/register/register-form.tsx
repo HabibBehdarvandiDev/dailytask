@@ -49,7 +49,34 @@ const RegisterForm = () => {
     const isSubmitting = form.formState.isSubmitting;
 
     const onSubmit = async (data: z.infer<typeof formSchema>) => {
-        console.log(data);
+        try {
+            const response = await axios.post("/api/v1/auth/register", data);
+            const { status, token, user, message } = response.data;
+
+            if (status === "success") {
+                // Store JWT for future API requests
+                sessionStorage.setItem("authToken", token);
+
+                // Store minimal user info
+                sessionStorage.setItem(
+                    "user",
+                    JSON.stringify({
+                        id: user.id,
+                        email: user.email,
+                        role: user.role,
+                    })
+                );
+
+                toast.success(message || "ثبت نام با موفقیت انجام شد");
+                setTimeout(() => {
+                    router.push("/dashboard/overview");
+                }, 3000);
+            } else {
+                toast.error(response.data.error_message || "خطایی رخ داد");
+            }
+        } catch (error: any) {
+            toast.error("خطای ناشناخته، دوباره تلاش کنید");
+        }
     };
 
     return (
