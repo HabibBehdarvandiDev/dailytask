@@ -1,70 +1,132 @@
 "use client";
-import Logo from "@/../public/Logo.svg";
-import { SidebarLink } from "@/types/dashboard/sidebar";
-import { ChartPieIcon, HouseIcon, NotepadTextIcon } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 
-const sidebarLinks: SidebarLink[] = [
-    {
-        title: "نمای کلی",
-        href: "/dashboard/overview",
-        icon: <HouseIcon className="w-5 h-5" />,
-    },
-    {
-        title: "ایجاد تسک",
-        href: "/dashboard/tasks/create",
-        icon: <NotepadTextIcon className="w-5 h-5" />,
-    },
-    {
-        title: "گزارشات",
-        href: "/dashboard/reports",
-        icon: <ChartPieIcon className="w-5 h-5" />,
-    },
-];
+import { sidebarLinks } from "@/data/dashboard/sidebar/sidebarLinks";
+import { usePathname } from "next/navigation";
+import SidebarHeader from "./sidebar-header";
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarGroup,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuItem,
+    SidebarMenuButton,
+    SidebarMenuAction,
+    SidebarMenuSub,
+    SidebarMenuSubItem,
+    SidebarMenuSubButton,
+    SidebarFooter,
+} from "@/components/ui/sidebar";
+import {
+    Collapsible,
+    CollapsibleTrigger,
+    CollapsibleContent,
+} from "@/components/ui/collapsible";
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
+import UserProfileDropdown from "../user-profile-dropdown";
 
 const DashboardSidebar = () => {
     const path = usePathname();
+
     return (
-        <aside className="w-76 bg-card border-l border-[#DDDDDD] dark:border-[#444444] hidden md:flex md:flex-col">
-            {/* sidebar header */}
-            <div
-                className="sidebar-header min-h-20 p-5 border-b border-[#DDDDDD] dark:border-[#444444] flex justify-center items-center"
-                dir="ltr"
-            >
-                <Link href={"/"} className="flex gap-2">
-                    <Image src={Logo.src} alt="logo" width={50} height={50} />
-                    <div className="">
-                        <h1 className="text-2xl font-medium text-foreground font-bagel">
-                            DailyTask
-                        </h1>
-                        <p className="text-sm text-muted-foreground">
-                            Small Task, Big Wins
-                        </p>
-                    </div>
-                </Link>
-            </div>
+        <Sidebar
+            className="hidden md:flex border-l border-[#DDDDDD] dark:border-[#444444]"
+            side="right"
+            dir="rtl"
+        >
+            <SidebarHeader />
 
-            {/* navigation */}
+            <SidebarContent>
+                <SidebarGroup>
+                    <SidebarGroupLabel>منو</SidebarGroupLabel>
+                    <SidebarMenu>
+                        {sidebarLinks.map((link) => (
+                            <Collapsible
+                                key={link.title}
+                                asChild
+                                defaultOpen={isGroupActive(link, path)}
+                            >
+                                <SidebarMenuItem>
+                                    {/* Parent row */}
+                                    <div className="flex items-center justify-between ">
+                                        <SidebarMenuButton
+                                            asChild
+                                            tooltip={link.title}
+                                            isActive={isActiveLink(link, path)}
+                                            className="flex-1 "
+                                        >
+                                            <Link href={link.href || "#"}>
+                                                {link.icon}
+                                                <span>{link.title}</span>
+                                            </Link>
+                                        </SidebarMenuButton>
 
-            <div className="w-full p-4 flex flex-col space-y-1">
-                {sidebarLinks.map((link, idx) => (
-                    <Link
-                        key={idx}
-                        href={link.href}
-                        className={`flex items-center justify-start align-middle gap-2 px-3 py-2 rounded-lg   ${
-                            path.startsWith(link.href)
-                                ? "text-primary-foreground bg-primary"
-                                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                        }`}
-                    >
-                        {link.icon && link.icon} {link.title}
-                    </Link>
-                ))}
-            </div>
-        </aside>
+                                        {link.children?.length ? (
+                                            <CollapsibleTrigger asChild>
+                                                <SidebarMenuAction className="ml-auto transition-transform data-[state=open]:-rotate-90">
+                                                    <ChevronRight className="w-4 h-4" />
+                                                </SidebarMenuAction>
+                                            </CollapsibleTrigger>
+                                        ) : null}
+                                    </div>
+
+                                    {/* Collapsible submenu */}
+                                    {link.children?.length ? (
+                                        <CollapsibleContent>
+                                            <SidebarMenuSub
+                                                dir="rtl"
+                                                className="border-r border-l-0"
+                                            >
+                                                {link.children.map((child) => (
+                                                    <SidebarMenuSubItem
+                                                        key={child.title}
+                                                    >
+                                                        <SidebarMenuSubButton
+                                                            asChild
+                                                            isActive={
+                                                                path ===
+                                                                child.href
+                                                            }
+                                                            className="py-4"
+                                                        >
+                                                            <Link
+                                                                href={`${child.href}`}
+                                                            >
+                                                                {child.title}
+                                                            </Link>
+                                                        </SidebarMenuSubButton>
+                                                    </SidebarMenuSubItem>
+                                                ))}
+                                            </SidebarMenuSub>
+                                        </CollapsibleContent>
+                                    ) : null}
+                                </SidebarMenuItem>
+                            </Collapsible>
+                        ))}
+                    </SidebarMenu>
+                </SidebarGroup>
+            </SidebarContent>
+            <SidebarFooter className="md:hidden">
+                <UserProfileDropdown />
+            </SidebarFooter>
+        </Sidebar>
     );
 };
 
 export default DashboardSidebar;
+
+// Helpers
+function isGroupActive(link: any, path: string): boolean {
+    return (
+        link.children?.some(
+            (child: { href?: string }) =>
+                child.href && path.startsWith(child.href)
+        ) ?? false
+    );
+}
+
+function isActiveLink(link: any, path: string): boolean {
+    if (link.href && path.startsWith(link.href)) return true;
+    return isGroupActive(link, path);
+}

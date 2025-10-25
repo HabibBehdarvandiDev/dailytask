@@ -7,6 +7,7 @@ import "moment-timezone";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import UserProfileDropdown from "../user-profile-dropdown";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 
 moment.loadPersian({ dialect: "persian-modern", usePersianDigits: true });
 moment.locale("fa");
@@ -28,14 +29,11 @@ const DashboardHeader = () => {
             <div className="hidden md:block">
                 <UserProfileDropdown />
             </div>
+            <div className="md:hidden">
+                <SidebarTrigger />
+            </div>
             <div className="flex space-x-3 items-center justify-around">
-                <Image
-                    src={Logo}
-                    alt="logo icon"
-                    width={45}
-                    height={45}
-                    className="sm:hidden"
-                />
+               
                 <p className="text-sm text-muted-foreground">{formatted}</p>
             </div>
 

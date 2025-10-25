@@ -2,10 +2,23 @@ import { z } from "zod";
 
 export const RegisterFormSchema = z
     .object({
+        first_name: z
+            .string()
+            .min(1, { message: "نام نمی‌تواند خالی باشد." })
+            .max(50, { message: "نام نمی‌تواند بیش از ۵۰ کاراکتر باشد." })
+            .trim(),
+        last_name: z
+            .string()
+            .min(1, { message: "نام خانوادگی نمی‌تواند خالی باشد." })
+            .max(50, {
+                message: "نام خانوادگی نمی‌تواند بیش از ۵۰ کاراکتر باشد.",
+            })
+            .trim(),
         email: z
+            .string()
+            .min(1, { message: "ایمیل نمی‌تواند خالی باشد." })
             .email({ message: "لطفاً یک ایمیل معتبر وارد کنید." })
-            .trim()
-            .min(1, { message: "ایمیل نمی‌تواند خالی باشد." }),
+            .trim(),
         password: z
             .string()
             .min(8, { message: "رمز عبور باید حداقل ۸ کاراکتر باشد." })
@@ -23,5 +36,5 @@ export const RegisterFormSchema = z
     })
     .refine((data) => data.password === data.confirmPassword, {
         message: "رمزهای عبور با هم مطابقت ندارند.",
-        path: ["confirmPassword"],
+        path: ["confirmPassword"], // This ensures the error shows under confirmPassword field
     });

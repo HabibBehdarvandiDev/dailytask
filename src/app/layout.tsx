@@ -2,6 +2,7 @@ import Providers from "@/components/providers";
 import { IranSans } from "@/lib/fonts";
 import type { Metadata } from "next";
 import "./globals.css";
+import { ClerkProvider } from "@clerk/nextjs";
 
 export const metadata: Metadata = {
     title: "Create Next App",
@@ -14,12 +15,14 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="fa" dir="rtl">
-            <body
-                className={`${IranSans.className} transition-colors duration-300 ease-in-out`}
-            >
-                <Providers>{children}</Providers>
-            </body>
-        </html>
+        <ClerkProvider>
+            <html lang="fa" dir="rtl">
+                <body
+                    className={`${IranSans.className} transition-colors duration-300 ease-in-out`}
+                >
+                    <Providers>{children}</Providers>
+                </body>
+            </html>
+        </ClerkProvider>
     );
 }

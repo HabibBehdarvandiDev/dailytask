@@ -1,6 +1,6 @@
 "use client";
 
-import { Moon, SunDim } from "lucide-react";
+import { ContrastIcon, Moon, SunDim } from "lucide-react";
 import { useState, useRef } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ export const AnimatedThemeToggler = ({ className }: props) => {
         ],
       },
       {
-        duration: 700,
+        duration: 800,
         easing: "ease-in-out",
         pseudoElement: "::view-transition-new(root)",
       },
@@ -48,7 +48,7 @@ export const AnimatedThemeToggler = ({ className }: props) => {
   };
   return (
     <Button ref={buttonRef} onClick={changeTheme} className={cn(className)} variant={"ghost"} size={"icon"}>
-      {isDarkMode ? <SunDim className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+      <ContrastIcon className="w-5 h-5" />
     </Button>
   );
 };

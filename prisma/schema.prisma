@@ -1,762 +1,1125 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
+    provider = "prisma-client-js"
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+    provider  = "postgresql"
+    url       = env("DATABASE_URL")
+    directUrl = env("DIRECT_URL")
 }
 
-model User {
-  id                         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email                      String?            @unique @db.VarChar(255)
-  username                   String?            @unique @db.VarChar(255)
-  is_verified                Boolean?           @default(false)
-  status                     user_status?       @default(pending)
-  gender                     String?            @db.Uuid
-  deleted_at                 DateTime?          @db.Timestamptz(6)
-  created_at                 DateTime?          @default(now()) @db.Timestamptz(6)
-  updated_at                 DateTime?          @default(now()) @db.Timestamptz(6)
-  gender_User_genderTogender gender?            @relation("User_genderTogender", fields: [gender], references: [id], onUpdate: NoAction)
-  auditlog                   auditlog[]
-  bugreport                  bugreport[]
-  comment                    comment[]
-  commentmention             commentmention[]
-  file                       file[]
-  notification               notification[]
-  otpratelimit               otpratelimit[]
-  project                    project[]
-  subtask                    subtask[]
-  task                       task[]
-  team                       team[]
-  teammember                 teammember[]
-  user2fa                    user2fa[]
-  userauthprovider           userauthprovider[]
-  userbillinginfo            userbillinginfo[]
-  userotp                    userotp[]
-  userprofile                userprofile?
-  userrole                   userrole[]
-  usersettings               usersettings[]
-  usersubscription           usersubscription[]
+// ----------------------------------
+// Auth Domain
+// ----------------------------------
 
-  @@index([email], map: "idx_user_email")
-  @@index([username], map: "idx_user_username")
+model user {
+    id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    email            String?           @unique @db.VarChar(255)
+    username         String?           @unique @db.VarChar(255)
+    is_verified      Boolean           @default(false)
+    status           UserStatus        @default(pending)
+    gender_id        String?           @db.Uuid
+    deleted_at       DateTime?         @db.Timestamptz(6)
+    created_at       DateTime          @default(now()) @db.Timestamptz(6)
+    updated_at       DateTime          @default(now()) @db.Timestamptz(6)
+    workspace_id     String            @db.Uuid
+    name             String?           @db.VarChar(255) // Added for NextAuth compatibility (e.g., full name, can derive from user_profile.first_name + last_name)
+    image            String?           @db.VarChar(255) // Added for NextAuth compatibility (e.g., profile image URL, can derive from user_profile.profile_picture_url)
+    emailVerified    DateTime?         @db.Timestamptz(6) // Added for NextAuth compatibility (timestamp when email was verified; complements existing is_verified boolean)
+    hashedPassword   String?           @db.VarChar(255) // Added for credential-based authentication (moved from former user_auth.password_hash)
+    gender           gender?           @relation(fields: [gender_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace        workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    owned_workspaces workspace[]       @relation("WorkspaceOwner") // New relation for owned workspaces
+    accounts         account[]         // Changed: Renamed from user_auth[] to accounts[] for NextAuth compatibility
+    user_otp         user_otp[]
+    user_2fa         user_2fa[]
+    user_profile     user_profile?
+    user_role        user_role[]
+    user_permission  user_permission[]
+    user_settings    user_settings[]
+    audit_log        audit_log[]
+    bug_report       bug_report[]
+    comment          comment[]
+    file             file[]
+    notification     notification[]
+    project          project[]
+    sub_task         sub_task[]
+    task             task[]
+    team             team[]
+    team_member      team_member[]
+    user_billing     user_billing[]
+    subscription     subscription[]
+    comment_mention  comment_mention[]
+    sessions         session[]         // Added relation for NextAuth Session model
+
+    @@index([email], map: "idx_user_email")
+    @@index([username], map: "idx_user_username")
+    @@index([workspace_id], map: "idx_user_workspace_id")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model aiinsight {
-  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entity_type      insight_type
-  project_id       String?      @db.Uuid
-  task_id          String?      @db.Uuid
-  insight_type     insight_type
-  insight_value    Json
-  confidence_score Decimal?     @db.Decimal(5, 2)
-  created_at       DateTime?    @default(now()) @db.Timestamptz(6)
-  project          project?     @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  task             task?        @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model account {
+    id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    userId             String    @db.Uuid // Changed: Renamed from user_id to userId for NextAuth convention
+    type               String    // Added for NextAuth (e.g., "oauth", "oidc", "credentials")
+    provider           String    @db.VarChar(255) // Changed: Converted from enum AuthProvider to String for flexibility and NextAuth compatibility
+    providerAccountId  String    @db.VarChar(255) // Changed: Renamed from provider_user_id to providerAccountId for NextAuth compatibility
+    refresh_token      String?   @db.Text // Added for NextAuth (OAuth refresh token)
+    access_token       String?   @db.Text // Added for NextAuth (OAuth access token)
+    expires_at         Int?      // Added for NextAuth (token expiration in seconds since epoch)
+    token_type         String?   // Added for NextAuth (e.g., "bearer")
+    scope              String?   // Added for NextAuth (OAuth scopes)
+    id_token           String?   @db.Text // Added for NextAuth (OIDC ID token)
+    session_state      String?   // Added for NextAuth (session state)
+    created_at         DateTime  @default(now()) @db.Timestamptz(6) // Kept as is
+    workspace_id       String    @db.Uuid // Kept as is for multi-tenant consistency
+    user               user      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    workspace          workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    // Changed: Removed unique constraint on [user_id, provider]; added unique on [provider, providerAccountId] for NextAuth standard
+    @@unique([provider, providerAccountId], map: "unique_provider_account_id")
+    @@index([workspace_id], map: "idx_account_workspace_id") // Changed: Renamed index from idx_user_auth_workspace_id for consistency
 }
 
-model attribute {
-  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  key         String  @db.VarChar(50)
-  description String?
+model session {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid // Added model for NextAuth sessions
+    sessionToken String    @unique @db.VarChar(255) // Added: Unique session token
+    userId       String    @db.Uuid // Added: Reference to user
+    expires      DateTime  @db.Timestamptz(6) // Added: Session expiration
+    workspace_id String    @db.Uuid // Added for multi-tenant consistency (not standard in NextAuth but aligns with schema pattern)
+    created_at   DateTime  @default(now()) @db.Timestamptz(6) // Added for consistency with other models
+    user         user      @relation(fields: [userId], references: [id], onDelete: Cascade) // Added relation
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade) // Added relation for consistency
+
+    @@index([workspace_id], map: "idx_session_workspace_id") // Added index for consistency
+    @@index([userId], map: "idx_session_user_id") // Added index for better query performance on user sessions
 }
 
-model auditlog {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id     String?   @db.Uuid
-  action      String    @db.VarChar(100)
-  entity_type String    @db.VarChar(50)
-  entity_id   String?   @db.Uuid
-  old_value   Json?
-  new_value   Json?
-  ip_address  String?   @db.VarChar(45)
-  user_agent  String?   @db.VarChar(255)
-  timestamp   DateTime? @default(now()) @db.Timestamptz(6)
-  User        User?     @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+model verification_token {
+    identifier   String    @db.VarChar(255) // Added model for NextAuth verification tokens (e.g., for email verification or magic links)
+    token        String    @db.VarChar(255) // Added: Verification token
+    expires      DateTime  @db.Timestamptz(6) // Added: Expiration timestamp
+    workspace_id String    @db.Uuid // Added for multi-tenant consistency (not standard in NextAuth but aligns with schema pattern)
+    created_at   DateTime  @default(now()) @db.Timestamptz(6) // Added for consistency with other models
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade) // Added relation for consistency
+
+    @@unique([identifier, token]) // Added: Composite unique key as per NextAuth default
+    @@index([workspace_id], map: "idx_verification_token_workspace_id") // Added index for consistency
+    @@index([token], map: "idx_verification_token_token") // Added index for faster lookups on token
 }
 
-model bugreport {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reporter_id String        @db.Uuid
-  title       String        @db.VarChar(255)
-  description String?
-  severity    bug_severity? @default(low)
-  status      bug_status?   @default(open)
-  created_at  DateTime?     @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime?     @default(now()) @db.Timestamptz(6)
-  User        User          @relation(fields: [reporter_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model user_otp {
+    id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id      String     @db.Uuid
+    code         String     @db.VarChar(10)
+    type         OtpType
+    purpose      OtpPurpose
+    expires_at   DateTime   @db.Timestamptz(6)
+    is_used      Boolean    @default(false)
+    created_at   DateTime   @default(now()) @db.Timestamptz(6)
+    workspace_id String     @db.Uuid
+    user         user       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace    workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_user_otp_workspace_id")
+    @@index([user_id, is_used], map: "idx_user_otp_user_id_is_used") // Added composite index for querying active OTPs per user
 }
 
-model category {
-  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String  @unique @db.VarChar(100)
-  description String?
-  task        task[]
+model user_2fa {
+    id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id      String      @db.Uuid
+    method       TwoFaMethod
+    secret       String?     @db.VarChar(255)
+    enabled      Boolean     @default(false)
+    created_at   DateTime    @default(now()) @db.Timestamptz(6)
+    workspace_id String      @db.Uuid
+    user         user        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace    workspace   @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([user_id, method], map: "unique_user_2fa_method")
+    @@index([workspace_id], map: "idx_user_2fa_workspace_id")
+    @@index([user_id, enabled], map: "idx_user_2fa_user_id_enabled") // Added for querying enabled 2FA methods
 }
 
-model cities {
-  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name            String            @db.VarChar(155)
-  province_id     String            @db.Uuid
-  provinces       provinces         @relation(fields: [province_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  userbillinginfo userbillinginfo[]
-  userprofile     userprofile[]
+model user_settings {
+    id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id            String    @db.Uuid
+    timezone           String    @default("UTC") @db.VarChar(50)
+    notification_email Boolean   @default(true)
+    notification_sms   Boolean   @default(false)
+    notification_web   Boolean   @default(true)
+    theme              Theme     @default(system)
+    created_at         DateTime  @default(now()) @db.Timestamptz(6)
+    updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id       String    @db.Uuid
+    user               user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace          workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_user_settings_workspace_id")
+    @@index([user_id], map: "idx_user_settings_user_id") // Added for direct user settings queries
 }
 
-model comment {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entity_type    entity_type
-  entity_id      String           @db.Uuid
-  user_id        String           @db.Uuid
-  content        String
-  created_at     DateTime?        @default(now()) @db.Timestamptz(6)
-  updated_at     DateTime?        @default(now()) @db.Timestamptz(6)
-  User           User             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  commentmention commentmention[]
+// ----------------------------------
+// Workspace Domain
+// ----------------------------------
+
+model workspace {
+    id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name                  String                  @db.VarChar(100)
+    description           String?
+    owner_id              String?                 @db.Uuid // New field for workspace owner
+    created_at            DateTime                @default(now()) @db.Timestamptz(6)
+    updated_at            DateTime                @default(now()) @db.Timestamptz(6)
+    owner                 user?                   @relation("WorkspaceOwner", fields: [owner_id], references: [id], onUpdate: Cascade, onDelete: SetNull) // New relation
+    user                  user[]
+    accounts              account[]               // Changed: Renamed from user_auth[] to accounts[] for NextAuth compatibility
+    user_otp              user_otp[]
+    user_2fa              user_2fa[]
+    user_settings         user_settings[]
+    project               project[]
+    team                  team[]
+    role                  role[]
+    permission            permission[]
+    user_permission       user_permission[]
+    subscription          subscription[]
+    resource              resource[]
+    policy                policy[]
+    role_permission       role_permission[]
+    user_role             user_role[]
+    subscription_plan     subscription_plan[]
+    discount              discount[]
+    subscription_payment  subscription_payment[]
+    payment_gateway       payment_gateway[]
+    payment_gateway_type  payment_gateway_type[]
+    task                  task[]
+    sub_task              sub_task[]
+    task_dependency       task_dependency[]
+    category              category[]
+    tag                   tag[]
+    task_tag              task_tag[]
+    ai_insight            ai_insight[]
+    team_member           team_member[]
+    user_profile          user_profile[]
+    user_billing          user_billing[]
+    country               country[]
+    province              province[]
+    city                  city[]
+    gender                gender[]
+    audit_log             audit_log[]
+    bug_report            bug_report[]
+    comment               comment[]
+    comment_mention       comment_mention[]
+    file                  file[]
+    notification          notification[]
+    reminder              reminder[]
+    report                report[]
+    attribute             attribute[]
+    custom_field          custom_field[]
+    custom_field_value    custom_field_value[]
+    predefined_multi_task predefined_multi_task[]
+    sub_task_template     sub_task_template[]
+    payment               payment[]
+    invoice               invoice[]
+    sessions              session[]               // Added relation for NextAuth Session model consistency
+    verification_token    verification_token[]    // Added relation for NextAuth VerificationToken model consistency
+
+    @@unique([name, owner_id], map: "unique_workspace_name_owner") // Added unique constraint to prevent duplicate workspace names per owner
+    @@index([name], map: "idx_workspace_name")
+    @@index([owner_id], map: "idx_workspace_owner_id") // New index for owner_id
 }
 
-model commentmention {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  comment_id String    @db.Uuid
-  user_id    String    @db.Uuid
-  created_at DateTime? @default(now()) @db.Timestamptz(6)
-  comment    comment   @relation(fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  User       User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
+// ----------------------------------
+// Roles & Permissions Domain
+// ----------------------------------
 
-model countries {
-  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name            String            @db.VarChar(155)
-  provinces       provinces[]
-  userbillinginfo userbillinginfo[]
-  userprofile     userprofile[]
-}
+model role {
+    id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name            String            @db.VarChar(50)
+    description     String?
+    workspace_id    String            @db.Uuid
+    workspace       workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    role_permission role_permission[]
+    user_role       user_role[]
 
-model customfield {
-  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entity_type      entity_type
-  field_name       String             @db.VarChar(100)
-  field_type       custom_field_type
-  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
-  customfieldvalue customfieldvalue[]
-
-  @@unique([entity_type, field_name], map: "unique_entity_field")
-}
-
-model customfieldvalue {
-  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  custom_field_id String      @db.Uuid
-  entity_id       String      @db.Uuid
-  value           Json
-  created_at      DateTime?   @default(now()) @db.Timestamptz(6)
-  customfield     customfield @relation(fields: [custom_field_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model discount {
-  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code                String                @unique @db.VarChar(50)
-  description         String?
-  percentage          Decimal               @db.Decimal(5, 2)
-  subscription_id     String?               @db.Uuid
-  valid_from          DateTime              @db.Timestamptz(6)
-  valid_until         DateTime              @db.Timestamptz(6)
-  max_uses            Int?
-  uses_count          Int?                  @default(0)
-  created_at          DateTime?             @default(now()) @db.Timestamptz(6)
-  subscriptionplan    subscriptionplan?     @relation(fields: [subscription_id], references: [id], onUpdate: NoAction)
-  subscriptionpayment subscriptionpayment[]
-}
-
-model file {
-  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  entity_type entity_type
-  entity_id   String      @db.Uuid
-  file_name   String      @db.VarChar(255)
-  file_url    String      @db.VarChar(255)
-  file_size   Int
-  mime_type   String?     @db.VarChar(100)
-  uploaded_by String      @db.Uuid
-  created_at  DateTime?   @default(now()) @db.Timestamptz(6)
-  User        User        @relation(fields: [uploaded_by], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model gender {
-  id                                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name                                   String        @unique @db.VarChar(50)
-  User_User_genderTogender               User[]        @relation("User_genderTogender")
-  userprofile_userprofile_genderTogender userprofile[] @relation("userprofile_genderTogender")
-}
-
-model invoice {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  payment_id     String    @db.Uuid
-  invoice_number String    @unique @db.VarChar(50)
-  issued_at      DateTime? @default(now()) @db.Timestamptz(6)
-  payment        payment   @relation(fields: [payment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model notification {
-  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String            @db.Uuid
-  message    String
-  type       notification_type
-  read       Boolean?          @default(false)
-  created_at DateTime?         @default(now()) @db.Timestamptz(6)
-  User       User              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model otpratelimit {
-  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id           String   @db.Uuid
-  type              otp_type
-  request_count     Int?     @default(0)
-  last_requested_at DateTime @db.Timestamptz(6)
-  User              User     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@unique([user_id, type], map: "unique_user_type")
-}
-
-model payment {
-  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  project_id String         @db.Uuid
-  amount     Decimal        @db.Decimal(12, 2)
-  method     payment_method
-  paid_at    DateTime?      @default(now()) @db.Timestamptz(6)
-  currency   currency?      @default(USD)
-  invoice    invoice[]
-  project    project        @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model paymentgateway {
-  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  gateway_type_id     String                @db.Uuid
-  description         String?
-  paymentgatewaytype  paymentgatewaytype    @relation(fields: [gateway_type_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  subscriptionpayment subscriptionpayment[]
-}
-
-model paymentgatewaytype {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name           String           @unique @db.VarChar(50)
-  description    String?
-  paymentgateway paymentgateway[]
-}
-
-model permission {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  action         String           @db.VarChar(100)
-  resource_id    String           @db.Uuid
-  description    String?
-  resource       resource         @relation(fields: [resource_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  policy         policy[]
-  rolepermission rolepermission[]
-
-  @@unique([action, resource_id], map: "unique_action_resource")
-}
-
-model policy {
-  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name          String     @unique @db.VarChar(100)
-  description   String?
-  conditions    Json
-  permission_id String     @db.Uuid
-  permission    permission @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model predefinedmultitask {
-  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name            String            @db.VarChar(255)
-  description     String?
-  subtasktemplate subtasktemplate[]
-}
-
-model project {
-  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  owner_id    String          @db.Uuid
-  title       String          @db.VarChar(255)
-  description String?
-  status      project_status? @default(draft)
-  budget      Decimal?        @default(0) @db.Decimal(12, 2)
-  start_date  DateTime?       @db.Timestamptz(6)
-  end_date    DateTime?       @db.Timestamptz(6)
-  deleted_at  DateTime?       @db.Timestamptz(6)
-  created_at  DateTime?       @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime?       @default(now()) @db.Timestamptz(6)
-  aiinsight   aiinsight[]
-  payment     payment[]
-  User        User            @relation(fields: [owner_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  task        task[]
-
-  @@index([owner_id], map: "idx_project_owner_id")
-  @@index([status], map: "idx_project_status")
-}
-
-model provinces {
-  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String        @db.VarChar(155)
-  country_id  String        @db.Uuid
-  cities      cities[]
-  countries   countries     @relation(fields: [country_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  userprofile userprofile[]
-}
-
-model reminder {
-  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id       String            @db.Uuid
-  reminder_time DateTime          @db.Timestamptz(6)
-  type          notification_type
-  sent          Boolean?          @default(false)
-  task          task              @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-}
-
-model report {
-  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name         String      @db.VarChar(255)
-  type         report_type
-  data         Json?
-  generated_at DateTime?   @default(now()) @db.Timestamptz(6)
+    @@unique([name, workspace_id], map: "unique_role_name_workspace")
+    @@index([workspace_id], map: "idx_role_workspace_id")
 }
 
 model resource {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String       @db.VarChar(100)
-  type        String       @db.VarChar(50)
-  description String?
-  permission  permission[]
+    id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String       @db.VarChar(100)
+    type         String       @db.VarChar(50)
+    description  String?
+    workspace_id String       @db.Uuid
+    workspace    workspace    @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    permission   permission[]
+
+    @@unique([name, workspace_id], map: "unique_resource_name_workspace")
+    @@index([workspace_id], map: "idx_resource_workspace_id")
+    @@index([type], map: "idx_resource_type") // Added for filtering resources by type
 }
 
-model role {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name           String           @unique @db.VarChar(50)
-  description    String?
-  rolepermission rolepermission[]
-  userrole       userrole[]
+model permission {
+    id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    action          String            @db.VarChar(100)
+    resource_id     String            @db.Uuid
+    description     String?
+    workspace_id    String            @db.Uuid
+    resource        resource          @relation(fields: [resource_id], references: [id], onDelete: Cascade)
+    workspace       workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    policy          policy[]
+    role_permission role_permission[]
+    user_permission user_permission[]
+
+    @@unique([action, resource_id, workspace_id], map: "unique_action_resource_workspace")
+    @@index([workspace_id], map: "idx_permission_workspace_id")
+    @@index([action], map: "idx_permission_action") // Added for querying permissions by action
 }
 
-model rolepermission {
-  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  role_id       String     @db.Uuid
-  permission_id String     @db.Uuid
-  permission    permission @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  role          role       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model user_permission {
+    id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id       String     @db.Uuid
+    permission_id String     @db.Uuid
+    workspace_id  String     @db.Uuid
+    user          user       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    permission    permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+    workspace     workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@unique([role_id, permission_id], map: "unique_role_permission")
+    @@unique([user_id, permission_id, workspace_id], map: "unique_user_permission_workspace")
+    @@index([workspace_id], map: "idx_user_permission_workspace_id")
+    @@index([user_id], map: "idx_user_permission_user_id") // Added for user-specific permission queries
 }
 
-model subscriptionpayment {
-  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_subscription_id   String           @db.Uuid
-  gateway_id             String           @db.Uuid
-  discount_id            String?          @db.Uuid
-  gateway_transaction_id String?          @db.VarChar(255)
-  amount                 Decimal          @db.Decimal(12, 2)
-  status                 payment_status?  @default(pending)
-  currency               currency?        @default(USD)
-  paid_at                DateTime?        @db.Timestamptz(6)
-  discount               discount?        @relation(fields: [discount_id], references: [id], onUpdate: NoAction)
-  paymentgateway         paymentgateway   @relation(fields: [gateway_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  usersubscription       usersubscription @relation(fields: [user_subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model policy {
+    id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name          String     @db.VarChar(100)
+    description   String?
+    conditions    Json
+    permission_id String     @db.Uuid
+    workspace_id  String     @db.Uuid
+    permission    permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+    workspace     workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([name, workspace_id], map: "unique_policy_name_workspace")
+    @@index([workspace_id], map: "idx_policy_workspace_id")
+    @@index([permission_id], map: "idx_policy_permission_id") // Added for linking back to permissions
 }
 
-model subscriptionplan {
-  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name             String             @db.VarChar(50)
-  description      String?
-  summary          String?            @db.VarChar(255)
-  price            Decimal            @db.Decimal(12, 2)
-  features         Json
-  duration_days    Int
-  max_projects     Int?               @default(5)
-  max_team_members Int?               @default(1)
-  max_storage_mb   Int?               @default(500)
-  max_tasks        Int?               @default(500)
-  trial_days       Int?               @default(0)
-  currency         currency?          @default(USD)
-  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
-  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
-  discount         discount[]
-  usersubscription usersubscription[]
+model role_permission {
+    id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    role_id       String     @db.Uuid
+    permission_id String     @db.Uuid
+    workspace_id  String     @db.Uuid
+    role          role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+    permission    permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+    workspace     workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([role_id, permission_id, workspace_id], map: "unique_role_permission_workspace")
+    @@index([workspace_id], map: "idx_role_permission_workspace_id")
+    @@index([role_id], map: "idx_role_permission_role_id") // Added for role-specific permission queries
 }
 
-model subtask {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id     String       @db.Uuid
-  title       String       @db.VarChar(255)
-  description String?
-  priority    priority?    @default(medium)
-  status      task_status? @default(pending)
-  start_date  DateTime?    @db.Timestamptz(6)
-  due_date    DateTime?    @db.Timestamptz(6)
-  assigned_to String?      @db.Uuid
-  created_at  DateTime?    @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime?    @default(now()) @db.Timestamptz(6)
-  User        User?        @relation(fields: [assigned_to], references: [id], onUpdate: NoAction)
-  task        task         @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model user_role {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id      String    @db.Uuid
+    role_id      String    @db.Uuid
+    workspace_id String    @db.Uuid
+    user         user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    role         role      @relation(fields: [role_id], references: [id], onDelete: Cascade)
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([user_id, role_id, workspace_id], map: "unique_user_role_workspace")
+    @@index([workspace_id], map: "idx_user_role_workspace_id")
+    @@index([user_id], map: "idx_user_role_user_id") // Added for user-specific role queries
 }
 
-model subtasktemplate {
-  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  parent_task_id      String              @db.Uuid
-  title               String              @db.VarChar(255)
-  description         String?
-  start_offset        Int?
-  due_offset          Int?
-  predefinedmultitask predefinedmultitask @relation(fields: [parent_task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+// ----------------------------------
+// Subscriptions Domain
+// ----------------------------------
+
+model subscription_plan {
+    id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name             String         @db.VarChar(50)
+    description      String?
+    summary          String?        @db.VarChar(255)
+    price            Decimal        @db.Decimal(12, 2)
+    features         Json
+    duration_days    Int
+    max_projects     Int            @default(5)
+    max_team_members Int            @default(1)
+    max_storage_mb   Int            @default(500)
+    max_tasks        Int            @default(500)
+    trial_days       Int            @default(0)
+    currency         Currency       @default(USD)
+    created_at       DateTime       @default(now()) @db.Timestamptz(6)
+    updated_at       DateTime       @default(now()) @db.Timestamptz(6)
+    workspace_id     String         @db.Uuid
+    workspace        workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    discount         discount[]
+    subscription     subscription[]
+
+    @@unique([name, workspace_id], map: "unique_subscription_plan_name_workspace") // Added unique constraint for plan names per workspace
+    @@index([workspace_id], map: "idx_subscription_plan_workspace_id")
+}
+
+model subscription {
+    id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id              String                 @db.Uuid
+    subscription_plan_id String                 @db.Uuid
+    status               SubscriptionStatus     @default(active)
+    start_date           DateTime               @default(now()) @db.Timestamptz(6)
+    end_date             DateTime?              @db.Timestamptz(6)
+    auto_renew           Boolean                @default(false)
+    workspace_id         String                 @db.Uuid
+    user                 user                   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    subscription_plan    subscription_plan      @relation(fields: [subscription_plan_id], references: [id], onDelete: Cascade)
+    workspace            workspace              @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    subscription_payment subscription_payment[]
+
+    @@index([status], map: "idx_subscription_status")
+    @@index([user_id], map: "idx_subscription_user_id")
+    @@index([workspace_id], map: "idx_subscription_workspace_id")
+    @@index([end_date], map: "idx_subscription_end_date") // Added for querying expiring subscriptions
+}
+
+model discount {
+    id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    code                 String                 @unique @db.VarChar(50)
+    description          String?
+    percentage           Decimal                @db.Decimal(5, 2)
+    subscription_plan_id String?                @db.Uuid
+    valid_from           DateTime               @db.Timestamptz(6)
+    valid_until          DateTime               @db.Timestamptz(6)
+    max_uses             Int?
+    uses_count           Int                    @default(0)
+    created_at           DateTime               @default(now()) @db.Timestamptz(6)
+    workspace_id         String                 @db.Uuid
+    subscription_plan    subscription_plan?     @relation(fields: [subscription_plan_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace            workspace              @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    subscription_payment subscription_payment[]
+
+    @@index([workspace_id], map: "idx_discount_workspace_id")
+    @@index([code], map: "idx_discount_code") // Added for fast lookup by discount code
+    @@index([valid_until], map: "idx_discount_valid_until") // Added for querying active discounts
+}
+
+model subscription_payment {
+    id                     String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    subscription_id        String          @db.Uuid
+    payment_gateway_id     String          @db.Uuid
+    discount_id            String?         @db.Uuid
+    gateway_transaction_id String?         @db.VarChar(255)
+    amount                 Decimal         @db.Decimal(12, 2)
+    status                 PaymentStatus   @default(pending)
+    currency               Currency        @default(USD)
+    paid_at                DateTime?       @db.Timestamptz(6)
+    workspace_id           String          @db.Uuid
+    created_at             DateTime        @default(now()) @db.Timestamptz(6) // Added for consistency
+    subscription           subscription    @relation(fields: [subscription_id], references: [id], onDelete: Cascade)
+    payment_gateway        payment_gateway @relation(fields: [payment_gateway_id], references: [id], onDelete: Cascade)
+    discount               discount?       @relation(fields: [discount_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace              workspace       @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_subscription_payment_workspace_id")
+    @@index([status], map: "idx_subscription_payment_status") // Added for filtering by payment status
+}
+
+model payment_gateway {
+    id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    gateway_type_id      String                 @db.Uuid
+    description          String?
+    workspace_id         String                 @db.Uuid
+    created_at           DateTime               @default(now()) @db.Timestamptz(6) // Added for consistency
+    payment_gateway_type payment_gateway_type   @relation(fields: [gateway_type_id], references: [id], onDelete: Cascade)
+    workspace            workspace              @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    subscription_payment subscription_payment[]
+
+    @@index([workspace_id], map: "idx_payment_gateway_workspace_id")
+}
+
+model payment_gateway_type {
+    id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name            String            @db.VarChar(50)
+    description     String?
+    workspace_id    String            @db.Uuid
+    workspace       workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    payment_gateway payment_gateway[]
+
+    @@unique([name, workspace_id], map: "unique_payment_gateway_type_name_workspace")
+    @@index([workspace_id], map: "idx_payment_gateway_type_workspace_id")
+}
+
+// ----------------------------------
+// Projects & Tasks Domain
+// ----------------------------------
+
+model project {
+    id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    owner_id     String        @db.Uuid
+    title        String        @db.VarChar(255)
+    description  String?
+    status       ProjectStatus @default(draft)
+    budget       Decimal       @default(0) @db.Decimal(12, 2)
+    start_date   DateTime?     @db.Timestamptz(6)
+    end_date     DateTime?     @db.Timestamptz(6)
+    deleted_at   DateTime?     @db.Timestamptz(6)
+    created_at   DateTime      @default(now()) @db.Timestamptz(6)
+    updated_at   DateTime      @default(now()) @db.Timestamptz(6)
+    workspace_id String        @db.Uuid
+    owner        user          @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+    workspace    workspace     @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    ai_insight   ai_insight[]
+    payment      payment[]
+    task         task[]
+
+    @@index([owner_id], map: "idx_project_owner_id")
+    @@index([status], map: "idx_project_status")
+    @@index([workspace_id], map: "idx_project_workspace_id")
+    @@index([start_date, end_date], map: "idx_project_dates") // Added composite index for date range queries
+}
+
+model task {
+    id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    project_id              String            @db.Uuid
+    title                   String            @db.VarChar(255)
+    description             String?
+    type                    TaskType          @default(single)
+    priority                Priority          @default(medium)
+    status                  TaskStatus        @default(pending)
+    progress                Int               @default(0) @db.SmallInt
+    start_date              DateTime?         @db.Timestamptz(6)
+    due_date                DateTime?         @db.Timestamptz(6)
+    category_id             String?           @db.Uuid
+    assigned_to_id          String?           @db.Uuid
+    created_at              DateTime          @default(now()) @db.Timestamptz(6)
+    updated_at              DateTime          @default(now()) @db.Timestamptz(6)
+    deleted_at              DateTime?         @db.Timestamptz(6)
+    workspace_id            String            @db.Uuid
+    project                 project           @relation(fields: [project_id], references: [id], onDelete: Cascade)
+    category                category?         @relation(fields: [category_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    assigned_to             user?             @relation(fields: [assigned_to_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace               workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    ai_insight              ai_insight[]
+    reminder                reminder[]
+    sub_task                sub_task[]
+    task_dependency         task_dependency[] @relation("task_dependency_depends_on")
+    task_dependency_related task_dependency[] @relation("task_dependency_related")
+    task_tag                task_tag[]
+
+    @@index([project_id], map: "idx_task_project_id")
+    @@index([status], map: "idx_task_status")
+    @@index([workspace_id], map: "idx_task_workspace_id")
+    @@index([due_date], map: "idx_task_due_date") // Added for sorting and filtering by due date
+    @@index([assigned_to_id], map: "idx_task_assigned_to_id") // Added for assignee-based queries
+}
+
+model sub_task {
+    id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    task_id        String     @db.Uuid
+    title          String     @db.VarChar(255)
+    description    String?
+    priority       Priority   @default(medium)
+    status         TaskStatus @default(pending)
+    start_date     DateTime?  @db.Timestamptz(6)
+    due_date       DateTime?  @db.Timestamptz(6)
+    assigned_to_id String?    @db.Uuid
+    created_at     DateTime   @default(now()) @db.Timestamptz(6)
+    updated_at     DateTime   @default(now()) @db.Timestamptz(6)
+    workspace_id   String     @db.Uuid
+    task           task       @relation(fields: [task_id], references: [id], onDelete: Cascade)
+    assigned_to    user?      @relation(fields: [assigned_to_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace      workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([task_id], map: "idx_sub_task_task_id")
+    @@index([workspace_id], map: "idx_sub_task_workspace_id")
+    @@index([due_date], map: "idx_sub_task_due_date") // Added for due date queries on sub-tasks
+}
+
+model task_dependency {
+    id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    task_id            String         @db.Uuid
+    depends_on_task_id String         @db.Uuid
+    type               DependencyType @default(finish_to_start)
+    workspace_id       String         @db.Uuid
+    task               task           @relation("task_dependency_related", fields: [task_id], references: [id], onDelete: Cascade)
+    depends_on_task    task           @relation("task_dependency_depends_on", fields: [depends_on_task_id], references: [id], onDelete: Cascade)
+    workspace          workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([task_id, depends_on_task_id, workspace_id], map: "unique_task_dependency_workspace")
+    @@index([workspace_id], map: "idx_task_dependency_workspace_id")
+    @@index([task_id], map: "idx_task_dependency_task_id") // Added for dependencies per task
+}
+
+model category {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String    @db.VarChar(100)
+    description  String?
+    workspace_id String    @db.Uuid
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    task         task[]
+
+    @@unique([name, workspace_id], map: "unique_category_name_workspace")
+    @@index([workspace_id], map: "idx_category_workspace_id")
 }
 
 model tag {
-  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name    String    @unique @db.VarChar(50)
-  tasktag tasktag[]
+    id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String     @db.VarChar(50)
+    workspace_id String     @db.Uuid
+    workspace    workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    task_tag     task_tag[]
+
+    @@unique([name, workspace_id], map: "unique_tag_name_workspace")
+    @@index([workspace_id], map: "idx_tag_workspace_id")
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model task {
-  id                                                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  project_id                                             String           @db.Uuid
-  title                                                  String           @db.VarChar(255)
-  description                                            String?
-  type                                                   task_type?       @default(single)
-  priority                                               priority?        @default(medium)
-  status                                                 task_status?     @default(pending)
-  progress                                               Int?             @default(0) @db.SmallInt
-  start_date                                             DateTime?        @db.Timestamptz(6)
-  due_date                                               DateTime?        @db.Timestamptz(6)
-  category_id                                            String?          @db.Uuid
-  assigned_to                                            String?          @db.Uuid
-  created_at                                             DateTime?        @default(now()) @db.Timestamptz(6)
-  updated_at                                             DateTime?        @default(now()) @db.Timestamptz(6)
-  deleted_at                                             DateTime?        @db.Timestamptz(6)
-  aiinsight                                              aiinsight[]
-  reminder                                               reminder[]
-  subtask                                                subtask[]
-  User                                                   User?            @relation(fields: [assigned_to], references: [id], onUpdate: NoAction)
-  category                                               category?        @relation(fields: [category_id], references: [id], onUpdate: NoAction)
-  project                                                project          @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  taskdependency_taskdependency_depends_on_task_idTotask taskdependency[] @relation("taskdependency_depends_on_task_idTotask")
-  taskdependency_taskdependency_task_idTotask            taskdependency[] @relation("taskdependency_task_idTotask")
-  tasktag                                                tasktag[]
+model task_tag {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    task_id      String    @db.Uuid
+    tag_id       String    @db.Uuid
+    workspace_id String    @db.Uuid
+    task         task      @relation(fields: [task_id], references: [id], onDelete: Cascade)
+    tag          tag       @relation(fields: [tag_id], references: [id], onDelete: Cascade)
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@index([project_id], map: "idx_task_project_id")
-  @@index([status], map: "idx_task_status")
+    @@unique([task_id, tag_id, workspace_id], map: "unique_task_tag_workspace")
+    @@index([workspace_id], map: "idx_task_tag_workspace_id")
+    @@index([task_id], map: "idx_task_tag_task_id") // Added for tags per task
 }
 
-model taskdependency {
-  id                                           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id                                      String           @db.Uuid
-  depends_on_task_id                           String           @db.Uuid
-  type                                         dependency_type? @default(finish_to_start)
-  task_taskdependency_depends_on_task_idTotask task             @relation("taskdependency_depends_on_task_idTotask", fields: [depends_on_task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  task_taskdependency_task_idTotask            task             @relation("taskdependency_task_idTotask", fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model ai_insight {
+    id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    entity_type      EntityType  // Fixed: Changed from InsightType to EntityType for consistency with other models
+    project_id       String?     @db.Uuid
+    task_id          String?     @db.Uuid
+    insight_type     InsightType
+    insight_value    Json
+    confidence_score Decimal?    @db.Decimal(5, 2)
+    created_at       DateTime    @default(now()) @db.Timestamptz(6)
+    workspace_id     String      @db.Uuid
+    project          project?    @relation(fields: [project_id], references: [id], onDelete: Cascade)
+    task             task?       @relation(fields: [task_id], references: [id], onDelete: Cascade)
+    workspace        workspace   @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@unique([task_id, depends_on_task_id], map: "unique_task_dependency")
+    @@index([workspace_id], map: "idx_ai_insight_workspace_id")
+    @@index([entity_type], map: "idx_ai_insight_entity_type") // Added for filtering by entity type
 }
 
-model tasktag {
-  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id String @db.Uuid
-  tag_id  String @db.Uuid
-  tag     tag    @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  task    task   @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@unique([task_id, tag_id], map: "unique_task_tag")
-}
+// ----------------------------------
+// Teams Domain
+// ----------------------------------
 
 model team {
-  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String       @db.VarChar(100)
-  description String?
-  owner_id    String       @db.Uuid
-  created_at  DateTime?    @default(now()) @db.Timestamptz(6)
-  updated_at  DateTime?    @default(now()) @db.Timestamptz(6)
-  User        User         @relation(fields: [owner_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  teammember  teammember[]
+    id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String        @db.VarChar(100)
+    description  String?
+    owner_id     String        @db.Uuid
+    created_at   DateTime      @default(now()) @db.Timestamptz(6)
+    updated_at   DateTime      @default(now()) @db.Timestamptz(6)
+    workspace_id String        @db.Uuid
+    owner        user          @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+    workspace    workspace     @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    team_member  team_member[]
+
+    @@unique([name, workspace_id], map: "unique_team_name_workspace") // Added unique constraint for team names per workspace
+    @@index([workspace_id], map: "idx_team_workspace_id")
+    @@index([owner_id], map: "idx_team_owner_id") // Added for owner-based queries
 }
 
-model teammember {
-  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  team_id   String     @db.Uuid
-  user_id   String     @db.Uuid
-  role      team_role? @default(member)
-  joined_at DateTime?  @default(now()) @db.Timestamptz(6)
-  team      team       @relation(fields: [team_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  User      User       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model team_member {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    team_id      String    @db.Uuid
+    user_id      String    @db.Uuid
+    role         TeamRole  @default(member)
+    joined_at    DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id String    @db.Uuid
+    team         team      @relation(fields: [team_id], references: [id], onDelete: Cascade)
+    user         user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@unique([team_id, user_id], map: "unique_team_member")
+    @@unique([team_id, user_id, workspace_id], map: "unique_team_member_workspace")
+    @@index([workspace_id], map: "idx_team_member_workspace_id")
+    @@index([user_id], map: "idx_team_member_user_id") // Added for user team memberships
 }
 
-model user2fa {
-  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String       @db.Uuid
-  method     twofa_method
-  secret     String?      @db.VarChar(255)
-  enabled    Boolean?     @default(false)
-  created_at DateTime?    @default(now()) @db.Timestamptz(6)
-  User       User         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+// ----------------------------------
+// Supporting Entities Domain
+// ----------------------------------
 
-  @@unique([user_id, method], map: "unique_user_method")
+model user_profile {
+    id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id               String    @unique @db.Uuid
+    first_name            String?   @db.VarChar(100)
+    last_name             String?   @db.VarChar(100)
+    phone_number          String?   @unique @db.VarChar(14)
+    bio                   String?
+    profile_picture_url   String?   @db.VarChar(255)
+    national_id           String?   @db.VarChar(20)
+    social_links          Json?
+    date_of_birth         DateTime? @db.Date
+    gender_id             String?   @db.Uuid
+    country_id            String?   @db.Uuid
+    province_id           String?   @db.Uuid
+    city_id               String?   @db.Uuid
+    completion_percentage Int       @default(0) @db.SmallInt
+    completed_sections    Json?     @default("{}")
+    created_at            DateTime  @default(now()) @db.Timestamptz(6)
+    updated_at            DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id          String    @db.Uuid
+    user                  user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    gender                gender?   @relation(fields: [gender_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    country               country?  @relation(fields: [country_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    province              province? @relation(fields: [province_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    city                  city?     @relation(fields: [city_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace             workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([completion_percentage], map: "idx_user_profile_completion")
+    @@index([user_id], map: "idx_user_profile_user_id")
+    @@index([workspace_id], map: "idx_user_profile_workspace_id")
 }
 
-model userauthprovider {
-  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id          String        @db.Uuid
-  provider         auth_provider
-  provider_user_id String?       @db.VarChar(255)
-  password_hash    String?       @db.VarChar(255)
-  created_at       DateTime?     @default(now()) @db.Timestamptz(6)
-  User             User          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model user_billing {
+    id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id         String    @db.Uuid
+    billing_name    String?   @db.VarChar(255)
+    billing_address String?
+    city_id         String?   @db.Uuid
+    postal_code     String?   @db.VarChar(20)
+    country_id      String?   @db.Uuid
+    created_at      DateTime  @default(now()) @db.Timestamptz(6)
+    updated_at      DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id    String    @db.Uuid
+    user            user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    city            city?     @relation(fields: [city_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    country         country?  @relation(fields: [country_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace       workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@unique([user_id, provider], map: "unique_user_provider")
+    @@index([workspace_id], map: "idx_user_billing_workspace_id")
+    @@index([user_id], map: "idx_user_billing_user_id") // Added for user billing queries
 }
 
-model userbillinginfo {
-  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id         String     @db.Uuid
-  billing_name    String?    @db.VarChar(255)
-  billing_address String?
-  city_id         String?    @db.Uuid
-  postal_code     String?    @db.VarChar(20)
-  country_id      String?    @db.Uuid
-  created_at      DateTime?  @default(now()) @db.Timestamptz(6)
-  updated_at      DateTime?  @default(now()) @db.Timestamptz(6)
-  cities          cities?    @relation(fields: [city_id], references: [id], onUpdate: NoAction)
-  countries       countries? @relation(fields: [country_id], references: [id], onUpdate: NoAction)
-  User            User       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model country {
+    id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String         @db.VarChar(155)
+    workspace_id String         @db.Uuid
+    workspace    workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    province     province[]
+    user_profile user_profile[]
+    user_billing user_billing[]
+
+    @@unique([name, workspace_id], map: "unique_country_name_workspace") // Added unique constraint per workspace
+    @@index([workspace_id], map: "idx_country_workspace_id")
 }
 
-model userotp {
-  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String      @db.Uuid
-  code       String      @db.VarChar(10)
-  type       otp_type
-  purpose    otp_purpose
-  expires_at DateTime    @db.Timestamptz(6)
-  is_used    Boolean?    @default(false)
-  created_at DateTime?   @default(now()) @db.Timestamptz(6)
-  User       User        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model province {
+    id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String         @db.VarChar(155)
+    country_id   String         @db.Uuid
+    workspace_id String         @db.Uuid
+    country      country        @relation(fields: [country_id], references: [id], onDelete: Cascade)
+    workspace    workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    city         city[]
+    user_profile user_profile[]
+
+    @@unique([name, country_id, workspace_id], map: "unique_province_name_country_workspace") // Added for better uniqueness
+    @@index([workspace_id], map: "idx_province_workspace_id")
 }
 
-model userrole {
-  id      String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id String @db.Uuid
-  role_id String @db.Uuid
-  role    role   @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  User    User   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model city {
+    id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String         @db.VarChar(155)
+    province_id  String         @db.Uuid
+    workspace_id String         @db.Uuid
+    province     province       @relation(fields: [province_id], references: [id], onDelete: Cascade)
+    workspace    workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    user_billing user_billing[]
+    user_profile user_profile[]
 
-  @@unique([user_id, role_id], map: "unique_user_role")
+    @@unique([name, province_id, workspace_id], map: "unique_city_name_province_workspace") // Added for better uniqueness
+    @@index([workspace_id], map: "idx_city_workspace_id")
 }
 
-model usersettings {
-  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id            String    @db.Uuid
-  timezone           String?   @default("UTC") @db.VarChar(50)
-  notification_email Boolean?  @default(true)
-  preferred_language language? @default(fa)
-  notification_sms   Boolean?  @default(false)
-  notification_web   Boolean?  @default(true)
-  theme              theme?    @default(system)
-  created_at         DateTime? @default(now()) @db.Timestamptz(6)
-  updated_at         DateTime? @default(now()) @db.Timestamptz(6)
-  User               User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model gender {
+    id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String         @db.VarChar(50)
+    workspace_id String         @db.Uuid
+    workspace    workspace      @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    user         user[]
+    user_profile user_profile[]
+
+    @@unique([name, workspace_id], map: "unique_gender_name_workspace")
+    @@index([workspace_id], map: "idx_gender_workspace_id")
 }
 
-model usersubscription {
-  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id             String                @db.Uuid
-  subscription_id     String                @db.Uuid
-  status              subscription_status?  @default(active)
-  start_date          DateTime?             @default(now()) @db.Timestamptz(6)
-  end_date            DateTime?             @db.Timestamptz(6)
-  auto_renew          Boolean?              @default(false)
-  subscriptionpayment subscriptionpayment[]
-  subscriptionplan    subscriptionplan      @relation(fields: [subscription_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  User                User                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model audit_log {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id      String?   @db.Uuid
+    action       String    @db.VarChar(100)
+    entity_type  String    @db.VarChar(50)
+    entity_id    String?   @db.Uuid
+    old_value    Json?
+    new_value    Json?
+    ip_address   String?   @db.VarChar(45)
+    user_agent   String?   @db.VarChar(255)
+    timestamp    DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id String    @db.Uuid
+    user         user?     @relation(fields: [user_id], references: [id], onUpdate: Cascade, onDelete: SetNull)
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@index([status], map: "idx_user_subscription_status")
-  @@index([user_id], map: "idx_user_subscription_user_id")
+    @@index([workspace_id], map: "idx_audit_log_workspace_id")
+    @@index([timestamp], map: "idx_audit_log_timestamp") // Added for time-based queries
+    @@index([user_id], map: "idx_audit_log_user_id") // Added for user audit trails
 }
 
-/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
-model userprofile {
-  id                                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id                           String     @unique @db.Uuid
-  first_name                        String?    @db.VarChar(100)
-  last_name                         String?    @db.VarChar(100)
-  phone_number                      String?    @unique @db.VarChar(14)
-  bio                               String?
-  profile_picture_url               String?    @db.VarChar(255)
-  national_id                       String?    @db.VarChar(20)
-  social_links                      Json?
-  date_of_birth                     DateTime?  @db.Date
-  gender                            String?    @db.Uuid
-  country_id                        String?    @db.Uuid
-  province_id                       String?    @db.Uuid
-  city_id                           String?    @db.Uuid
-  completion_percentage             Int?       @default(0) @db.SmallInt
-  completed_sections                Json?      @default("{}")
-  created_at                        DateTime?  @default(now()) @db.Timestamptz(6)
-  updated_at                        DateTime?  @default(now()) @db.Timestamptz(6)
-  cities                            cities?    @relation(fields: [city_id], references: [id], onUpdate: NoAction)
-  countries                         countries? @relation(fields: [country_id], references: [id], onUpdate: NoAction)
-  gender_userprofile_genderTogender gender?    @relation("userprofile_genderTogender", fields: [gender], references: [id], onUpdate: NoAction)
-  provinces                         provinces? @relation(fields: [province_id], references: [id], onUpdate: NoAction)
-  User                              User       @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+model bug_report {
+    id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    reporter_id  String      @db.Uuid
+    title        String      @db.VarChar(255)
+    description  String?
+    severity     BugSeverity @default(low)
+    status       BugStatus   @default(open)
+    created_at   DateTime    @default(now()) @db.Timestamptz(6)
+    updated_at   DateTime    @default(now()) @db.Timestamptz(6)
+    workspace_id String      @db.Uuid
+    reporter     user        @relation(fields: [reporter_id], references: [id], onDelete: Cascade)
+    workspace    workspace   @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
 
-  @@index([completion_percentage], map: "idx_userprofile_completion")
-  @@index([user_id], map: "idx_userprofile_user_id")
+    @@index([workspace_id], map: "idx_bug_report_workspace_id")
+    @@index([status], map: "idx_bug_report_status") // Added for status filtering
+    @@index([severity], map: "idx_bug_report_severity") // Added for severity-based queries
 }
 
-enum auth_provider {
-  email
-  google
-  facebook
-  sso
+model comment {
+    id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    entity_type     EntityType
+    entity_id       String            @db.Uuid
+    user_id         String            @db.Uuid
+    content         String
+    created_at      DateTime          @default(now()) @db.Timestamptz(6)
+    updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+    workspace_id    String            @db.Uuid
+    user            user              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace       workspace         @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    comment_mention comment_mention[]
+
+    @@index([workspace_id], map: "idx_comment_workspace_id")
+    @@index([entity_id, entity_type], map: "idx_comment_entity") // Added composite for entity-specific comments
 }
 
-enum bug_severity {
-  low
-  medium
-  high
-  critical
+model comment_mention {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    comment_id   String    @db.Uuid
+    user_id      String    @db.Uuid
+    created_at   DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id String    @db.Uuid
+    comment      comment   @relation(fields: [comment_id], references: [id], onDelete: Cascade)
+    user         user      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_comment_mention_workspace_id")
+    @@index([user_id], map: "idx_comment_mention_user_id") // Added for user mentions
 }
 
-enum bug_status {
-  open
-  in_progress
-  resolved
-  closed
+model file {
+    id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    entity_type    EntityType
+    entity_id      String     @db.Uuid
+    file_name      String     @db.VarChar(255)
+    file_url       String     @db.VarChar(255)
+    file_size      Int
+    mime_type      String?    @db.VarChar(100)
+    uploaded_by_id String     @db.Uuid
+    created_at     DateTime   @default(now()) @db.Timestamptz(6)
+    workspace_id   String     @db.Uuid
+    uploaded_by    user       @relation(fields: [uploaded_by_id], references: [id], onDelete: Cascade)
+    workspace      workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_file_workspace_id")
+    @@index([entity_id, entity_type], map: "idx_file_entity") // Added composite for entity files
 }
 
-enum currency {
-  USD
-  IRR
-  EUR
-  BTC
-  ETH
+model notification {
+    id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    user_id      String           @db.Uuid
+    message      String
+    type         NotificationType
+    read         Boolean          @default(false)
+    created_at   DateTime         @default(now()) @db.Timestamptz(6)
+    workspace_id String           @db.Uuid
+    user         user             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+    workspace    workspace        @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_notification_workspace_id")
+    @@index([user_id, read], map: "idx_notification_user_id_read") // Added for unread notifications per user
 }
 
-enum custom_field_type {
-  text
-  number
-  date
-  boolean
+model reminder {
+    id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    task_id       String           @db.Uuid
+    reminder_time DateTime         @db.Timestamptz(6)
+    type          NotificationType
+    sent          Boolean          @default(false)
+    workspace_id  String           @db.Uuid
+    task          task             @relation(fields: [task_id], references: [id], onDelete: Cascade)
+    workspace     workspace        @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_reminder_workspace_id")
+    @@index([reminder_time, sent], map: "idx_reminder_time_sent") // Added for pending reminders
 }
 
-enum dependency_type {
-  finish_to_start
-  start_to_start
+model report {
+    id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name         String     @db.VarChar(255)
+    type         ReportType
+    data         Json?
+    generated_at DateTime   @default(now()) @db.Timestamptz(6)
+    workspace_id String     @db.Uuid
+    workspace    workspace  @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_report_workspace_id")
+    @@index([type], map: "idx_report_type") // Added for type-based report queries
 }
 
-enum entity_type {
-  project
-  task
-  subtask
-  bug_report
+model attribute {
+    id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    key          String    @db.VarChar(50)
+    description  String?
+    workspace_id String    @db.Uuid
+    workspace    workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([key, workspace_id], map: "unique_attribute_key_workspace") // Added unique constraint
+    @@index([workspace_id], map: "idx_attribute_workspace_id")
 }
 
-enum insight_type {
-  priority
-  category
-  due_date
-  status
+model custom_field {
+    id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    entity_type        EntityType
+    field_name         String               @db.VarChar(100)
+    field_type         CustomFieldType
+    created_at         DateTime             @default(now()) @db.Timestamptz(6)
+    workspace_id       String               @db.Uuid
+    workspace          workspace            @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    custom_field_value custom_field_value[]
+
+    @@unique([entity_type, field_name, workspace_id], map: "unique_entity_field_workspace")
+    @@index([workspace_id], map: "idx_custom_field_workspace_id")
 }
 
-enum language {
-  fa
-  en
+model custom_field_value {
+    id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    custom_field_id String       @db.Uuid
+    entity_id       String       @db.Uuid
+    value           Json
+    created_at      DateTime     @default(now()) @db.Timestamptz(6)
+    workspace_id    String       @db.Uuid
+    custom_field    custom_field @relation(fields: [custom_field_id], references: [id], onDelete: Cascade)
+    workspace       workspace    @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@unique([custom_field_id, entity_id, workspace_id], map: "unique_custom_field_value_entity_workspace") // Added unique to prevent duplicates
+    @@index([workspace_id], map: "idx_custom_field_value_workspace_id")
 }
 
-enum notification_type {
-  email
-  sms
-  web
+model predefined_multi_task {
+    id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    name              String              @db.VarChar(255)
+    description       String?
+    workspace_id      String              @db.Uuid
+    workspace         workspace           @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    sub_task_template sub_task_template[]
+
+    @@unique([name, workspace_id], map: "unique_predefined_multi_task_name_workspace") // Added unique constraint
+    @@index([workspace_id], map: "idx_predefined_multi_task_workspace_id")
 }
 
-enum otp_purpose {
-  password_reset
-  verification
+model sub_task_template {
+    id                 String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    predefined_task_id String                @db.Uuid
+    title              String                @db.VarChar(255)
+    description        String?
+    start_offset       Int?
+    due_offset         Int?
+    workspace_id       String                @db.Uuid
+    predefined_task    predefined_multi_task @relation(fields: [predefined_task_id], references: [id], onDelete: Cascade)
+    workspace          workspace             @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_sub_task_template_workspace_id")
+    @@index([predefined_task_id], map: "idx_sub_task_template_predefined_task_id") // Added for template queries
 }
 
-enum otp_type {
-  email
-  sms
+model payment {
+    id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    project_id   String        @db.Uuid
+    amount       Decimal       @db.Decimal(12, 2)
+    method       PaymentMethod
+    paid_at      DateTime?     @default(now()) @db.Timestamptz(6)
+    currency     Currency      @default(USD)
+    workspace_id String        @db.Uuid
+    created_at   DateTime      @default(now()) @db.Timestamptz(6) // Added for consistency
+    project      project       @relation(fields: [project_id], references: [id], onDelete: Cascade)
+    workspace    workspace     @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+    invoice      invoice[]
+
+    @@index([workspace_id], map: "idx_payment_workspace_id")
+    @@index([project_id], map: "idx_payment_project_id") // Added for project payments
 }
 
-enum payment_method {
-  local
-  international
+model invoice {
+    id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+    payment_id     String    @db.Uuid
+    invoice_number String    @unique @db.VarChar(50)
+    issued_at      DateTime  @default(now()) @db.Timestamptz(6)
+    workspace_id   String    @db.Uuid
+    payment        payment   @relation(fields: [payment_id], references: [id], onDelete: Cascade)
+    workspace      workspace @relation(fields: [workspace_id], references: [id], onDelete: Cascade)
+
+    @@index([workspace_id], map: "idx_invoice_workspace_id")
+    @@index([invoice_number], map: "idx_invoice_number") // Added for lookup by invoice number
 }
 
-enum payment_status {
-  pending
-  completed
-  failed
+// ----------------------------------
+// Enums
+// ----------------------------------
+// Changed: Removed AuthProvider enum as provider is now a String in account model for NextAuth flexibility
+
+enum BugSeverity {
+    low
+    medium
+    high
+    critical
 }
 
-enum priority {
-  low
-  medium
-  high
+enum BugStatus {
+    open
+    in_progress
+    resolved
+    closed
 }
 
-enum project_status {
-  draft
-  in_progress
-  completed
-  cancelled
+enum Currency {
+    USD
+    IRR
+    EUR
+    BTC
+    ETH
 }
 
-enum report_type {
-  project
-  task
-  user
-  financial
+enum CustomFieldType {
+    text
+    number
+    date
+    boolean
 }
 
-enum subscription_status {
-  active
-  paused
-  cancelled
-  expired
+enum DependencyType {
+    finish_to_start
+    start_to_start
 }
 
-enum task_status {
-  pending
-  active
-  completed
-  expired
+enum EntityType {
+    project
+    task
+    sub_task
+    bug_report
 }
 
-enum task_type {
-  single
-  manual_multi
-  predefined_multi
+enum InsightType {
+    priority
+    category
+    due_date
+    status
 }
 
-enum team_role {
-  admin
-  member
-  viewer
+enum Language {
+    fa
+    en
 }
 
-enum theme {
-  light
-  dark
-  system
+enum NotificationType {
+    email
+    sms
+    web
 }
 
-enum twofa_method {
-  totp
-  sms
-  email
+enum OtpPurpose {
+    password_reset
+    verification
 }
 
-enum user_status {
-  active
-  suspended
-  pending
+enum OtpType {
+    email
+    sms
+}
+
+enum PaymentMethod {
+    local
+    international
+}
+
+enum PaymentStatus {
+    pending
+    completed
+    failed
+}
+
+enum Priority {
+    low
+    medium
+    high
+}
+
+enum ProjectStatus {
+    draft
+    in_progress
+    completed
+    cancelled
+}
+
+enum ReportType {
+    project
+    task
+    user
+    financial
+}
+
+enum SubscriptionStatus {
+    active
+    paused
+    cancelled
+    expired
+}
+
+enum TaskStatus {
+    pending
+    active
+    completed
+    expired
+}
+
+enum TaskType {
+    single
+    manual_multi
+    predefined_multi
+}
+
+enum TeamRole {
+    admin
+    member
+    viewer
+}
+
+enum Theme {
+    light
+    dark
+    system
+}
+
+enum TwoFaMethod {
+    totp
+    sms
+    email
+}
+
+enum UserStatus {
+    active
+    suspended
+    pending
 }
