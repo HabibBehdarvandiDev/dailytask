@@ -1,36 +1,206 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
-
-## Getting Started
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+{
+  "log": {},
+  "inbounds": [
+      {
+        "listen": "127.0.0.1",
+        "port": 59031,
+        "protocol": "socks",
+        "tag": "socks",
+        "settings": {
+          "auth": "noauth",
+          "userLevel": 8,
+          "udp": true
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "tls",
+            "http",
+            "quic"
+          ],
+          "domainsExcluded": [
+            "courier.push.apple.com"
+          ]
+        }
+      },
+      {
+        "listen": "127.0.0.1",
+        "port": 1087,
+        "protocol": "socks",
+        "tag": "directSocks",
+        "settings": {
+          "udp": true,
+          "userLevel": 8,
+          "auth": "noauth"
+        }
+      },
+      {
+        "listen": "[::1]",
+        "port": 59032,
+        "protocol": "dokodemo-door",
+        "tag": "api",
+        "settings": {
+          "address": "[::1]"
+        }
+      }
+    ],
+  "outbounds": [
+      {
+        "protocol": "shadowsocks",
+        "tag": "proxy",
+        "settings": {
+          "servers": [
+            {
+              "email": "",
+              "level": 8,
+              "password": "T5IXYCbb7jVb5SOoypGm8A",
+              "method": "chacha20-ietf-poly1305",
+              "ota": false,
+              "address": "n445.skynet25.com",
+              "port": 20051
+            }
+          ]
+        },
+        "streamSettings": {
+          "tcpSettings": {
+            "header": {
+              "type": "none"
+            }
+          },
+          "network": "tcp"
+        }
+      },
+      {
+        "streamSettings": {
+          "sockopt": {
+            "tcpNoDelay": true
+          }
+        },
+        "settings": {
+          "userLevel": 8,
+          "fragment": {
+            "interval": "10-100",
+            "packets": "tlshello",
+            "length": "80-250"
+          }
+        },
+        "tag": "fragment",
+        "protocol": "freedom"
+      }
+    ],
+  "api": {
+      "tag": "api",
+      "services": [
+        "StatsService"
+      ]
+    },
+  "dns": {
+      "disableCache": true,
+      "hosts": {
+        "common.dot.dns.yandex.net": [
+          "77.88.8.8",
+          "77.88.8.1",
+          "2a02:6b8::feed:0ff",
+          "2a02:6b8:0:1::feed:0ff"
+        ],
+        "one.one.one.one": [
+          "1.1.1.1",
+          "1.0.0.1",
+          "2606:4700:4700::1111",
+          "2606:4700:4700::1001"
+        ],
+        "dns.google": [
+          "8.8.8.8",
+          "8.8.4.4",
+          "2001:4860:4860::8888",
+          "2001:4860:4860::8844"
+        ],
+        "dns.alidns.com": [
+          "223.5.5.5",
+          "223.6.6.6",
+          "2400:3200::1",
+          "2400:3200:baba::1"
+        ],
+        "cloudflare-dns.com": [
+          "104.16.248.249",
+          "104.16.249.249",
+          "2606:4700::6810:f8f9",
+          "2606:4700::6810:f9f9"
+        ],
+        "dns.cloudflare.com": [
+          "104.16.132.229",
+          "104.16.133.229",
+          "2606:4700::6810:84e5",
+          "2606:4700::6810:85e5"
+        ],
+        "dot.pub": [
+          "1.12.12.12",
+          "120.53.53.53"
+        ],
+        "dns.quad9.net": [
+          "9.9.9.9",
+          "149.112.112.112",
+          "2620:fe::fe",
+          "2620:fe::9"
+        ]
+      },
+      "disableFallback": true,
+      "disableFallbackIfMatch": true,
+      "servers": [
+        {
+          "address": "8.8.8.8",
+          "skipFallback": false
+        }
+      ],
+      "tag": "dnsQuery",
+      "queryStrategy": "UseIP"
+    },
+  "stats": {},
+  "routing": {
+        "rules": [
+          {
+            "outboundTag": "api",
+            "type": "field",
+            "inboundTag": [
+              "api"
+            ]
+          },
+          {
+            "outboundTag": "proxy",
+            "type": "field",
+            "inboundTag": [
+              "dnsQuery"
+            ]
+          },
+          {
+            "outboundTag": "direct",
+            "type": "field",
+            "inboundTag": [
+              "directSocks"
+            ]
+          }
+        ],
+        "balancers": [],
+        "domainStrategy": "AsIs"
+      },
+  "policy": {
+        "levels": {
+          "8": {
+            "connIdle": 30,
+            "handshake": 4,
+            "statsUserDownlink": false,
+            "downlinkOnly": 1,
+            "statsUserUplink": false,
+            "uplinkOnly": 1,
+            "bufferSize": 0
+          }
+        },
+        "system": {
+          "statsInboundUplink": true,
+          "statsOutboundDownlink": true,
+          "statsInboundDownlink": true,
+          "statsOutboundUplink": true
+        }
+      },
+  "transport": {}
+}
